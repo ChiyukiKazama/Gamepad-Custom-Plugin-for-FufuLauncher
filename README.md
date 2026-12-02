@@ -103,10 +103,9 @@ DualSense 名称也可用于配置，不区分大小写。`X` 仍表示 Xbox X /
 
 ### GitHub Actions
 
-- 在 **Actions → Build and release → Run workflow** 可以手动构建。`branch` 可填写仓库内的分支名，留空则构建下拉菜单选中的分支。`version` 留空时使用所选源码的基础版本。填写 `branch` 的运行只生成 Actions 构建产物。
-- 发布时，在下拉菜单选择默认分支，留空 `branch`，填写 `version`，例如 `1.2.3`。
-- 校验全部通过后，创建或复用 `v1.2.3`，Release 标题为 `GamepadCustomPlugin 1.2.3`；先创建草稿，只上传本次构建的成品 ZIP，确认上传状态、大小和 SHA256 后公开。商城信息、脚本、哈希和报告仅留在 Actions artifact 中，不自动发布到商城。
-- 已公开的同版本直接跳过；发现同版本未完成草稿则停止，需维护者手动处理。已有 tag 即使指向其他提交也会直接复用，保留原指向；只有 tag 不存在时才以本次构建提交创建。复用旧 tag 时，GitHub 自动生成的源码归档对应原 tag，ZIP 对应本次构建提交；发布前仍会确认 tag 的目标提交未发生变化。
+- 在 **Actions → Build and release → Run workflow**，用分支下拉菜单选择包含新版工作流的分支，再填写 `version`，例如 `1.2.3`。选 `master` 会发布正式版 `v1.2.3`。选其他分支会公开发布 Pre-release `v1.2.3-preview.<提交哈希前12位>`，正式版保留 Latest 标记。
+- 工作流创建草稿并上传成品 ZIP，确认上传状态、大小和 SHA256 后公开。预发布后缀用于 GitHub tag 和标题，DLL、配置和 ZIP 文件名仍使用三段版本号。商城信息、脚本、哈希和报告保存在 Actions artifact 中。
+- 遇到已公开的同名 tag 时跳过发布，遇到未完成的同名草稿时停止。预发布 tag 必须指向本次构建提交。正式发布可沿用已有 tag 的原指向，此时 GitHub 的源码归档对应原 tag，ZIP 来自本次构建提交。
 
 ## 许可
 

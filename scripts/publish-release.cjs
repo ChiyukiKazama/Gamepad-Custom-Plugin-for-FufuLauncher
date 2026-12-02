@@ -2,18 +2,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 
-// Called only by the default-branch workflow_dispatch job with GITHUB_TOKEN.
+// Called only by the workflow_dispatch job with GITHUB_TOKEN.
 // Keep all mutations after artifact validation and existing-release checks.
 module.exports = async function publishRelease({ github, context, core, directory = 'dist', version = process.env.RELEASE_VERSION }) {
-  if (context.eventName !== 'workflow_dispatch' ||
-      context.ref !== `refs/heads/${context.payload.repository.default_branch}`) {
-    throw new Error('Publication requires a manual run on the default branch.');
+  if (context.eventName !== 'workflow_dispatch' || !context.ref?.startsWith('refs/heads/')) {
+    throw new Error('Publication requires a manual run on a branch.');
   }
+  if (!/^[0-9a-f]{40}$/.test(context.sha)) throw new Error('Publication requires an exact commit SHA.');
   if (typeof version !== 'string' || version.trim() !== version ||
       !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version) ||
       version.split('.').some(part => Number(part) > 65535)) throw new Error('Invalid release version.');
   const { owner, repo } = context.repo;
-  const tag = `v${version}`;
+  const prerelease = context.ref !== 'refs/heads/master';
+  const label = prerelease ? `${version}-preview.${context.sha.slice(0, 12)}` : version;
+  const tag = `v${label}`;
   const name = `GamepadCustomPlugin-${version}.zip`;
   const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
   const readJson = file => JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8').replace(/^\uFEFF/, ''));
@@ -47,12 +49,13 @@ module.exports = async function publishRelease({ github, context, core, director
     }
     if (object.type !== 'commit') throw new Error(`Existing tag ${tag} does not resolve to a commit.`);
     tagCommitSha = object.sha;
+    if (prerelease && tagCommitSha !== context.sha) throw new Error('Preview tag points to a different commit.');
     core.info(`Reusing existing tag ${tag} at ${tagCommitSha}; ZIP built from ${context.sha}.`);
   } else {
     await github.rest.git.createRef({ owner, repo, ref: `refs/tags/${tag}`, sha: context.sha });
   }
   const draft = (await github.rest.repos.createRelease({ owner, repo, tag_name: tag,
-    target_commitish: context.sha, name: `GamepadCustomPlugin ${version}`, draft: true,
+    target_commitish: context.sha, name: `GamepadCustomPlugin ${label}`, draft: true, prerelease,
     generate_release_notes: true })).data;
   // Upload exactly one file. Any failure leaves a draft for the maintainer to inspect.
   const asset = (await github.rest.repos.uploadReleaseAsset({ owner, repo, release_id: draft.id,
@@ -68,7 +71,8 @@ module.exports = async function publishRelease({ github, context, core, director
     target = (await github.rest.git.getTag({ owner, repo, tag_sha: target.sha })).data.object;
   }
   if (target.type !== 'commit' || target.sha !== tagCommitSha) throw new Error('Release tag changed; draft retained.');
-  await github.rest.repos.updateRelease({ owner, repo, release_id: draft.id, draft: false });
+  await github.rest.repos.updateRelease({ owner, repo, release_id: draft.id,
+    draft: false, prerelease, make_latest: prerelease ? 'false' : 'true' });
   core.info(`Published ${tag} at ${tagCommitSha}, with ${name} built from ${context.sha} as the only attachment.`);
   return 'published';
 };

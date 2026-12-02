@@ -68,10 +68,34 @@ test('new version: tag exact commit, draft, ZIP only, then publish', async t => 
   assert.deepEqual(f.calls.find(c => c[0] === 'tag')[1], { owner: 'owner', repo: 'repo', ref: `refs/tags/${f.tag}`, sha: f.sha });
   const draft = f.calls.find(c => c[0] === 'draft')[1];
   assert.equal(draft.draft, true);
+  assert.equal(draft.prerelease, false);
   assert.equal(draft.name, 'GamepadCustomPlugin 1.2.3');
   assert.equal(draft.target_commitish, f.sha);
   assert.equal(f.calls.find(c => c[0] === 'upload')[1].name, f.name);
   assert.equal(f.calls.at(-1)[1].draft, false);
+  assert.equal(f.calls.at(-1)[1].make_latest, 'true');
+});
+
+test('manual branch run publishes a prerelease from the selected commit', async t => {
+  const f = fixture(t);
+  const context = { ...f.context, ref: 'refs/heads/feature/input' };
+  const previewTag = 'v1.2.3-preview.aaaaaaaaaaaa';
+  assert.equal(await f.run({ context }), 'published');
+  assert.equal(f.calls.find(c => c[0] === 'tag')[1].ref, `refs/tags/${previewTag}`);
+  assert.equal(f.calls.find(c => c[0] === 'tag')[1].sha, f.sha);
+  const draft = f.calls.find(c => c[0] === 'draft')[1];
+  assert.equal(draft.tag_name, previewTag);
+  assert.equal(draft.prerelease, true);
+  assert.equal(f.calls.find(c => c[0] === 'upload')[1].name, f.name);
+  const published = f.calls.at(-1)[1];
+  assert.equal(published.prerelease, true);
+  assert.equal(published.make_latest, 'false');
+});
+
+test('an existing preview tag for another commit blocks publication', async t => {
+  const f = fixture(t, { tagSha: 'b'.repeat(40) });
+  await assert.rejects(f.run({ context: { ...f.context, ref: 'refs/heads/feature' } }), /Preview tag points to a different commit/);
+  assert.deepEqual(f.calls, [['lookup-tag']]);
 });
 test('published version skips without modifying attachments or tags', async t => {
   const f = fixture(t, { releases: [{ tag_name: 'v1.2.3', draft: false }] });
@@ -110,10 +134,10 @@ test('artifact corruption fails before any GitHub mutation', async t => {
   await assert.rejects(f.run(), /SHA256 mismatch/);
   assert.deepEqual(f.calls, []);
 });
-test('PRs, pushes and manual runs outside default branch cannot publish', async t => {
+test('PRs, pushes and manual tag runs cannot publish', async t => {
   const f = fixture(t);
-  for (const [eventName, ref] of [['pull_request', 'refs/heads/master'], ['push', 'refs/heads/master'], ['workflow_dispatch', 'refs/heads/feature']]) {
-    await assert.rejects(f.run({ context: { ...f.context, eventName, ref } }), /manual run on the default branch/);
+  for (const [eventName, ref] of [['pull_request', 'refs/heads/master'], ['push', 'refs/heads/master'], ['workflow_dispatch', 'refs/tags/v1.2.3']]) {
+    await assert.rejects(f.run({ context: { ...f.context, eventName, ref } }), /manual run on a branch/);
   }
   assert.deepEqual(f.calls, []);
 });

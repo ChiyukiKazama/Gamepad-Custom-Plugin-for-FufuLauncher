@@ -6,18 +6,16 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      branch:
-        description: 'Source branch override for a build-only run'
-        type: string
       version:
-        description: 'Three-part version such as 1.2.3 (required to publish)'
+        description: 'Three-part version such as 1.2.3'
+        required: true
         type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: gamepad-${{ github.event_name }}-${{ inputs.branch || github.ref }}
+  group: gamepad-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -33,7 +31,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.branch && format('refs/heads/{0}', inputs.branch) || '' }}
           persist-credentials: false
 
       - name: Resolve and validate version
@@ -89,9 +86,7 @@ jobs:
 
   release:
     needs: build
-    if: >-
-      github.event_name == 'workflow_dispatch' && !inputs.branch && inputs.version != '' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.version != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
