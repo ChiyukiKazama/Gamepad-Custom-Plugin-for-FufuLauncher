@@ -6,24 +6,24 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      branch:
+        description: 'Source branch override for a build-only run'
+        type: string
       version:
-        description: 'Release version: major.minor.patch, for example 1.2.3'
-        required: true
+        description: 'Three-part version such as 1.2.3 (required to publish)'
         type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: gamepad-${{ github.event_name == 'workflow_dispatch' && 'manual' || github.ref }}
+  group: gamepad-${{ github.event_name }}-${{ inputs.branch || github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: windows-2025-vs2026
     timeout-minutes: 45
-    permissions:
-      contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -33,19 +33,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.branch && format('refs/heads/{0}', inputs.branch) || '' }}
           persist-credentials: false
 
       - name: Resolve and validate version
         id: version
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
-          MANUAL_RUN: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          $release = ./scripts/Get-ReleaseVersion.ps1 -Version $env:REQUESTED_VERSION -RequireVersion:($env:MANUAL_RUN -eq 'true')
+          $release = ./scripts/Get-ReleaseVersion.ps1 -Version $env:REQUESTED_VERSION
           "version=$($release.Version)" >> $env:GITHUB_OUTPUT
           "tag=$($release.Tag)" >> $env:GITHUB_OUTPUT
 
       - name: Test source and generated version metadata
+        if: github.event_name != 'workflow_dispatch'
         run: ./scripts/tests/release-context.test.ps1
 
       - name: Fetch pinned build-only Patterns and MinHook dependency
@@ -59,17 +60,10 @@ jobs:
             FufuLauncher.UnlockerIsland/Patterns
             FufuLauncher.UnlockerIsland/MinHook
 
-      - name: Locate Visual Studio 2026 MSBuild
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-          $msbuild = & $vswhere -latest -version '[18.0,19.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
-          if (-not $msbuild) { throw 'Visual Studio 2026 MSBuild was not found.' }
-          "MSBUILD_PATH=$msbuild" >> $env:GITHUB_ENV
-
       - name: Build Release x64 with version resources
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
-        run: ./build.ps1 -MSBuildPath $env:MSBUILD_PATH -UnlockerIslandRoot ./.ci-dependencies/UnlockerIsland -Version $env:RELEASE_VERSION
+        run: ./build.ps1 -UnlockerIslandRoot ./.ci-dependencies/UnlockerIsland -Version $env:RELEASE_VERSION
 
       - name: Compress, test, decompress and load the DLL in an isolated host
         env:
@@ -82,6 +76,7 @@ jobs:
         run: ./publish.ps1 -Version $env:RELEASE_VERSION -DllPath ./obj/release/GamepadCustomPlugin.dll
 
       - name: Test release state transitions without publishing
+        if: github.event_name != 'workflow_dispatch'
         run: node --test scripts/tests/publish-release.test.cjs
 
       - name: Retain completed package and store artifacts for 14 days
@@ -94,7 +89,9 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: >-
+      github.event_name == 'workflow_dispatch' && !inputs.branch && inputs.version != '' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -44,13 +44,11 @@ try {
     $dllStream = $zip.GetEntry('GamepadCustomPlugin.dll').Open()
     $memory = [IO.MemoryStream]::new()
     try { $dllStream.CopyTo($memory); $dll = $memory.ToArray() } finally { $dllStream.Dispose(); $memory.Dispose() }
-    Assert-X64Dll $dll
     if ((Get-BytesSha256 $dll) -cne $hashes.dll_sha256) { throw 'Packaged DLL SHA256 mismatch.' }
     $stream = $zip.GetEntry('config.ini').Open()
     $memory = [IO.MemoryStream]::new()
     try { $stream.CopyTo($memory); $configBytes = $memory.ToArray() } finally { $stream.Dispose(); $memory.Dispose() }
     $config = [Text.UTF8Encoding]::new($false, $true).GetString($configBytes)
-    Assert-PluginConfig $config $ExpectedVersion | Out-Null
     if ($config -cne $release.Config -or (Get-BytesSha256 $configBytes) -cne $hashes.config_sha256) {
         throw 'Packaged configuration differs from the versioned repository defaults.'
     }

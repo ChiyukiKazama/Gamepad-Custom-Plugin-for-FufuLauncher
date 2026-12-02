@@ -48,11 +48,26 @@ try {
         throw 'Resolving a release must not write back source versions.'
     }
 
-    # Exercise the exact switch form used by push/PR runs, including empty version input.
-    $resolved = & (Join-Path $root 'scripts/Get-ReleaseVersion.ps1') -ProjectRoot $fixture -Version '' -RequireVersion:$false
-    if ($resolved.Version -cne $base) { throw 'Push/PR version resolution differs.' }
+    $resolved = & (Join-Path $root 'scripts/Get-ReleaseVersion.ps1') -ProjectRoot $fixture -Version ''
+    if ($resolved.Version -cne $base) { throw 'Empty version must use the source version.' }
     Assert-Rejected { & (Join-Path $root 'scripts/Get-ReleaseVersion.ps1') -ProjectRoot $fixture -Version '' -RequireVersion } 'version is required'
     Assert-Rejected { Get-ReleaseContext $fixture '1.2.3.4' } 'major.minor.patch'
+
+    $featureConfig = @"
+[General]
+File = GamepadCustomPlugin.dll
+Version = $base
+
+[MapBinding]
+Type = bool
+Value = 0
+
+[ReleaseTestSetting]
+Type = bool
+Value = 1
+"@
+    Write-Fixture -Config $featureConfig
+    if ((Get-ReleaseContext $fixture).Config -cne $featureConfig) { throw 'Feature branch settings must be preserved.' }
 
     Write-Fixture -ChangeMetadata { param($metadata) $metadata.version = '9.8.7' }
     Assert-Rejected { Get-ReleaseContext $fixture '2.3.4' } 'Config DLL name or version differs'
