@@ -15,53 +15,48 @@ namespace {
     // Current native input-manager UI update. Its original finishes walking
     // input handlers before we request a device change, including menu pages.
     constexpr const char* UpdateSignature =
-        "56 57 53 48 83 EC 20 48 89 CE 80 3D ? ? ? ? 00 0F 85 ? ? ? ? "
-        "80 BE ? ? ? ? 00 74 08 48 83 C4 20 5B 5F 5E C3 "
-        "80 3D ? ? ? ? 00 0F 85 ? ? ? ? 80 BE ? ? ? ? 00 74 ? "
-        "48 89 F1 E8 ? ? ? ? 48 85 C0 74 ? 83 BE ? ? ? ? 00 75 ? "
-        "8B 86 ? ? ? ? 83 F8 23 74 ? 83 F8 0B 75 ? B9 1B 00 00 00 E8 ? ? ? ? "
-        "84 C0 74 ? 48 8B 05 ? ? ? ? 48 8B B8 ? ? ? ? 48 85 FF";
+        "41 57 41 56 56 57 55 53 48 83 EC 48 48 89 CE 80 3D ? ? ? FA "
+        "01 0F 84 ? 06 00 00 80 BE ? 01 00 00 00 0F 85 ? 06 00 00 80 "
+        "3D ? ? ? FA 01 0F 84 ? 06 00 00";
     constexpr const char* UiModeSignature =
-        "55 56 57 53 48 83 EC 58 48 8D 6C 24 50 48 C7 45 F8 FE FF FF FF "
-        "44 89 C3 41 89 D0 48 89 CE 80 3D ? ? ? ? 00 0F 85 ? ? ? ? "
-        "44 39 86 ? ? ? ? 0F 84 ? ? ? ? 44 89 86 ? ? ? ? 48 89 F1 E8 ? ? ? ?";
+        "55 56 53 48 83 EC 50 48 8D 6C 24 50 48 C7 45 F0 FE FF FF FF 44 "
+        "89 C3 41 89 D0 48 89 CE 80 3D B4 30 DC F6 01 0F 84 97 00 00 00 "
+        "44 39 86 48 03 00 00 0F 84 D2 00 00 00 44 89 86 48 03 00 00";
+    constexpr const char* OsUiModeSignature =
+        "55 56 53 48 83 EC 50 48 8D 6C 24 50 48 C7 45 F0 FE FF FF FF 80 "
+        "3D F4 E3 DB F6 01 0F 84 90 00 00 00 39 91 1C 03 00 00 75 08 48 "
+        "83 C4 50 5B 5E 5D C3 89 91 1C 03 00 00 48 89 CE 44 89 C3";
     constexpr const char* InputModeSignature =
-        "56 57 53 48 83 EC 70 44 89 C3 89 D7 48 89 CE 80 3D ? ? ? ? 00 "
-        "0F 85 ? ? ? ? 8B 86 ? ? ? ? 39 F8 75 08 48 83 C4 70 5B 5F 5E C3";
+        "56 57 53 48 83 EC 40 80 3D ? ? ? FA 01 0F 84 00 01 00 00 39 "
+        "91 ? 01 00 00 75 08 48 83 C4 40 5B 5F 5E C3 44 89 C3 89 D7 48 "
+        "89 CE E8 ? ? FF";
     constexpr const char* CursorSignature =
-        "48 83 EC 28 48 89 CA 80 3D ? ? ? ? 00 0F 85 ? ? ? ? "
-        "8B 82 ? ? ? ? 85 C0 74 ? 83 F8 03 74 ? 83 F8 02 75 ? "
-        "48 8B 05 ? ? ? ? 48 8B 88 ? ? ? ? 48 85 C9";
-    // The native settings-page keyboard switch. Only decode its shared
-    // callees/metadata; never invoke the wrapper with a fabricated receiver.
-    // Its settings child distinguishes it from the second native wrapper.
+        "48 83 EC 28 48 89 CA 80 3D ? ? ? FA 01 74 67 8B 82 ? 01 00 "
+        "00 85 C0 74 4C 83 F8 03 74 21 83 F8 02 75 4D 48 8B 05 ? ? ? "
+        "FA 48 8B 88 ? ? 00 00 48 85 C9 74 63 48 83";
+    // The two keyboard wrappers share the HUD MethodInfo and all five
+    // callees. The settings child after the cursor call distinguishes them.
     constexpr const char* SwitchSequencePrefix =
-        "48 8B 15 ? ? ? ? E8 ? ? ? ? 48 89 C7 48 8B 05 ? ? ? ? "
-        "48 8B 88 ? ? ? ? 48 85 C9 0F 84 ? ? ? ? BA 01 00 00 00 41 B0 01 E8 ? ? ? ? "
-        "48 8B 05 ? ? ? ? 48 8B 88 ? ? ? ? 48 85 C9 0F 84 ? ? ? ? "
-        "BA 02 00 00 00 45 31 C0 E8 ? ? ? ? 48 85 FF 74 ? "
-        "48 8B 05 ? ? ? ? 48 8B 88 ? ? ? ? 48 85 C9 0F 84 ? ? ? ? E8 ? ? ? ? "
-        "80 3D ? ? ? ? 00 0F 85 ? ? ? ? 48 89 F9 89 C2 E8 ? ? ? ? "
-        "48 8B 05 ? ? ? ? 48 8B 88 ? ? ? ? 48 85 C9 0F 84 ? ? ? ? E8 ? ? ? ? "
-        "48 8B 8E ";
-    // Native UI-manager device transition, including registered child pages.
-    // These are shared functions, not a settings-page wrapper or a page reopen.
+        "48 8B 15 ? ? ? ? E8 ? ? ? ? 48 89 C7 48 8B 05 ? ? ? "
+        "? 48 8B 88 ? ? 00 00 48 85 C9 0F 84 D6 00 00 00 BA 01 00 00 "
+        "00 41 B0 01 E8 ? ? ? ? 48 8B 05 ? ? ? ? 48 8B 88 ? ? "
+        "00 00 48 85 C9 0F 84 B7 00 00 00 BA 02 00 00 00 45 31 C0 E8 ? "
+        "? ? ? 48 85 FF 74 26 48 8B 05 ? ? ? ? 48 8B 88 ? ? 00 "
+        "00 48 85 C9 0F 84 A7 00 00 00 E8 ? ? ? ? 48 89 F9 89 C2 E8 "
+        "? ? ? ? 48 8B 05 ? ? ? ? 48 8B 88 ? ? 00 00 48 85 C9 "
+        "74 71 E8 ? ? ? ? ";
     constexpr const char* BeginMenusSignature =
-        "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 38 45 89 C4 41 89 D5 48 89 CE "
-        "80 3D ? ? ? ? 00 0F 84 ? ? ? ? 80 3D ? ? ? ? 00 0F 85 ? ? ? ? "
-        "48 8B 8E ? ? ? ? 48 85 C9 0F 84 ? ? ? ? 48 8B 15 ? ? ? ? E8 ? ? ? ? "
-        "48 85 C0 0F 84 ? ? ? ? 48 89 C7 8B 58 18 FF CB";
+        "41 57 41 56 41 54 56 57 55 53 48 83 EC 20 44 89 C6 89 D7 48 89 "
+        "CB 80 3D ? ? ? F7 00 0F 84 ? 02 00 00 80 3D ? ? ? F6 01 "
+        "0F 84 ? 02 00 00";
     constexpr const char* FinishMenusSignature =
-        "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 28 45 89 C4 41 89 D5 48 89 CB "
-        "80 3D ? ? ? ? 00 0F 84 ? ? ? ? 80 3D ? ? ? ? 00 0F 85 ? ? ? ? "
-        "48 8B 8B ? ? ? ? 48 85 C9 0F 84 ? ? ? ? 48 8B 15 ? ? ? ? E8 ? ? ? ? "
-        "48 85 C0 0F 84 ? ? ? ? 48 89 C6 48 8B 40 18 85 C0";
+        "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 28 44 89 C6 89 D7 "
+        "48 89 CB 80 3D ? ? 10 F7 00 0F 84 ? 02 00 00 80 3D ? ? DB "
+        "F6 01 0F 84 ? 02";
     constexpr const char* NativeManagerAccessSignature =
-        "55 41 56 56 57 53 48 81 EC C0 00 00 00 48 8D AC 24 80 00 00 00 "
-        "0F 29 75 30 48 C7 45 20 FE FF FF FF 45 89 C6 89 D3 48 89 CF "
-        "80 3D ? ? ? ? 00 0F 84 ? ? ? ? 80 3D ? ? ? ? 00 "
-        "48 8B 05 ? ? ? ? 0F 85 ? ? ? ? 48 8B 88 ? ? ? ? "
-        "48 85 C9 0F 84 ? ? ? ? E8 ? ? ? ? 84 C0";
+        "55 41 57 41 56 41 54 56 57 53 48 81 EC B0 00 00 00 48 8D AC 24 "
+        "80 00 00 00 0F 29 75 20 48 C7 45 10 FE FF FF FF 48 89 CE 80 3D "
+        "? ? 68 FA 00 0F 84 FB 00 00 00 48 8B 05 ? ? ? FA 80 3D";
     using Update = void (WINAPI*)(void*, void*);
     using SetMode = void (WINAPI*)(void*, int, bool, void*);
     using GetPage = void* (WINAPI*)(void*, void*);
@@ -77,25 +72,25 @@ namespace {
     using GetObjectName = ManagedName* (WINAPI*)(void*, void*);
     struct WorldCursorLayout {
         unsigned pageStack, regularPages, overlayPages;
-        unsigned requestList, requestHead, requestNext, pageStateSlot;
+        unsigned requestList, requestHead, requestNext, requestOwner, pageStateSlot;
         unsigned uiCursorMode, pageCursorRequest;
         unsigned pageProxy, pageObject, pageActivation, pageLoadState, pageNavigation;
         std::uintptr_t cursorSetterRva, cursorApplyRva, nameThunkRva, nameTargetRva;
     };
     // The two builds use the same cursor arbitration code with different object layouts.
     constexpr WorldCursorLayout CnWorldCursor{
-        0x1E8, 0x240, 0x270,
-        0x98, 0x18, 0x18, 0x160,
-        0x310, 0x1E8,
-        0x68, 0x88, 0x1DC, 0x1EC, 0x1C4,
-        0xA210650, 0xA2065C0, 0x1A226A50, 0x1449820,
+        0x170, 0x40, 0x28,
+        0x60, 0x18, 0x28, 0x18, 0x2F0,
+        0x378, 0x1CC,
+        0x118, 0x28, 0x1D0, 0x1B8, 0x1FC,
+        0xE905510, 0xE919950, 0x150E5210, 0x4CEF20,
     };
     constexpr WorldCursorLayout OsWorldCursor{
-        0x38, 0x1A8, 0x288,
-        0x1A0, 0x10, 0x28, 0x2D0,
-        0x334, 0x1C4,
-        0x58, 0x10, 0x1F0, 0x1F8, 0x1C8,
-        0xA1FEEC0, 0xA1F2F40, 0x1A258CF0, 0x144A820,
+        0x28, 0x190, 0x168,
+        0x2E0, 0x18, 0x10, 0x28, 0x170,
+        0x350, 0x1CC,
+        0xE0, 0xC8, 0x200, 0x1E0, 0x1E8,
+        0xE8FAD20, 0xE8FADA0, 0x150F2730, 0x4C6C20,
     };
     Update g_OriginalUpdate = nullptr, g_Cursor = nullptr;
     SetMode g_SetUiMode = nullptr, g_SetInputMode = nullptr;
@@ -265,7 +260,7 @@ namespace {
             bool foundActiveHud = false;
             constexpr unsigned MaxCursorNodes = 2048;
             for (unsigned i = 0; i < MaxCursorNodes; ++i) {
-                if (*reinterpret_cast<const void* const*>(node + 0x10) != list)
+                if (*reinterpret_cast<const void* const*>(node + layout.requestOwner) != list)
                     return false;
                 const auto page = *reinterpret_cast<const unsigned char* const*>(node + 0x20);
                 if (!page) return false;
@@ -692,9 +687,9 @@ namespace {
         const auto cursorEntry = reinterpret_cast<const unsigned char*>(g_Cursor);
         constexpr unsigned char nameTargetEntry[] = { 0x40, 0x53, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00 };
         if (imageSize != build.imageSize ||
-            !PointerInImageRange(imageBase, imageSize, nativeManager, 0x587) ||
-            !PointerInImageRange(imageBase, imageSize, cursorEntry, 0x48) ||
-            !InImageRange(imageSize, layout.cursorSetterRva, 0x46) ||
+            !PointerInImageRange(imageBase, imageSize, nativeManager, 0x3FD) ||
+            !PointerInImageRange(imageBase, imageSize, cursorEntry, 0x40) ||
+            !InImageRange(imageSize, layout.cursorSetterRva, 0x4A) ||
             !InImageRange(imageSize, layout.cursorApplyRva, 1) ||
             !InImageRange(imageSize, layout.nameThunkRva, 5) ||
             !InImageRange(imageSize, layout.nameTargetRva, sizeof(nameTargetEntry))) {
@@ -702,31 +697,31 @@ namespace {
             return;
         }
 
-        // Both native transactions call the same sequence with region-specific targets.
-        const auto recalc = CallTarget(nativeManager + 0x516);
-        const auto hotSwap = CallTarget(nativeManager + 0x53A);
+        // The OS transaction is six bytes shorter before the cursor calls.
+        const auto cursorCall = nativeManager + (overseas ? 0x367 : 0x36D);
+        const auto recalc = CallTarget(cursorCall + 0x1E);
+        const auto hotSwap = CallTarget(cursorCall + 0x42);
         const auto applyCursor = imageBase + layout.cursorApplyRva;
-        const unsigned char beforeHotSwap[] = { 0x41, 0xB8, 0x04, 0x00, 0x00, 0x00 };
-        const unsigned char afterHotSwap[] = { 0xB2, 0x01, 0x41, 0xB8, 0x04, 0x00, 0x00, 0x00 };
+        const unsigned tail = overseas ? 0x197 : 0x194;
         if (!recalc || !hotSwap ||
-            !PointerInImageRange(imageBase, imageSize, recalc, 0x1CD) ||
+            !PointerInImageRange(imageBase, imageSize, recalc, tail + 5) ||
             !PointerInImageRange(imageBase, imageSize, hotSwap, 1) ||
-            CallTarget(nativeManager + 0x4F8) != cursorEntry ||
-            CallTarget(nativeManager + 0x55E) != reinterpret_cast<const unsigned char*>(g_FinishMenus) ||
-            CallTarget(nativeManager + 0x582) != hotSwap ||
-            cursorEntry[0x43] != 0xE9 || recalc[0x1C8] != 0xE9 ||
-            Relative(cursorEntry + 0x44) != applyCursor || Relative(recalc + 0x1C9) != applyCursor ||
-            nativeManager[0x514] != 0x31 || nativeManager[0x515] != 0xD2 ||
-            std::memcmp(nativeManager + 0x534, beforeHotSwap, sizeof(beforeHotSwap)) != 0 ||
-            std::memcmp(nativeManager + 0x57A, afterHotSwap, sizeof(afterHotSwap)) != 0) {
+            CallTarget(cursorCall) != cursorEntry ||
+            CallTarget(cursorCall + 0x64) != reinterpret_cast<const unsigned char*>(g_FinishMenus) ||
+            CallTarget(cursorCall + 0x8B) != hotSwap ||
+            cursorEntry[0x3B] != 0xE9 || recalc[tail] != 0xE9 ||
+            Relative(cursorEntry + 0x3C) != applyCursor || Relative(recalc + tail + 1) != applyCursor ||
+            std::memcmp(cursorCall + 0x1C, "\x31\xD2", 2) ||
+            std::memcmp(cursorCall + 0x3A, "\x31\xD2\x41\xB8\x04\0\0\0", 8) ||
+            std::memcmp(cursorCall + 0x83, "\xB2\x01\x41\xB8\x04\0\0\0", 8)) {
             Log("Hot switch cursor transaction mismatch; overworld cursor fix disabled");
             return;
         }
 
         const auto setter = imageBase + layout.cursorSetterRva;
-        if (setter[0x32] != 0x89 || setter[0x33] != 0xB7 ||
-            *reinterpret_cast<const unsigned*>(setter + 0x34) != layout.uiCursorMode ||
-            setter[0x41] != 0xE9 || Relative(setter + 0x42) != applyCursor) {
+        if (setter[0x39] != 0x89 || setter[0x3A] != 0x91 ||
+            *reinterpret_cast<const unsigned*>(setter + 0x3B) != layout.uiCursorMode ||
+            setter[0x45] != 0xE9 || Relative(setter + 0x46) != applyCursor) {
             Log("Hot switch native cursor setter mismatch; overworld cursor fix disabled");
             return;
         }
@@ -740,22 +735,25 @@ namespace {
         }
 
         if (g_PagesOffset != layout.pageStack ||
-            MemberLoadOffset(begin + 0x33, 0x0E) != layout.regularPages ||
-            MemberLoadOffset(begin + 0x98, 0x0E) != layout.overlayPages) {
+            MemberLoadOffset(begin + 0x30, 0x0B) != layout.regularPages ||
+            MemberLoadOffset(begin + (overseas ? 0x8B : 0x88), 0x0B) != layout.overlayPages) {
             Log("Hot switch cursor page collections mismatch; overworld cursor fix disabled");
             return;
         }
 
         // Cross-check the fields and virtual getter used when walking native cursor requests.
-        if (MemberLoadOffset(recalc + 0x3F, 0x06) != layout.requestList ||
-            MemberLoadOffset(recalc + 0x4F, 0x28) != layout.requestHead ||
-            MemberLoadOffset(recalc + 0x70, 0x3D) != 0x20 ||
-            MemberLoadOffset(recalc + 0xB0, 0x05) != layout.requestNext ||
-            MemberLoadOffset(recalc + 0xDF, 0x0D) != 0x10 ||
-            recalc[0x85] != 0xFF || recalc[0x86] != 0x90 ||
-            *reinterpret_cast<const unsigned*>(recalc + 0x87) != layout.pageStateSlot ||
-            recalc[0x9D] != 0x8B || recalc[0x9E] != 0xBF ||
-            *reinterpret_cast<const unsigned*>(recalc + 0x9F) != layout.pageCursorRequest) {
+        const auto walk = recalc + (overseas ? 0x4D : 0x4A);
+        if (MemberLoadOffset(recalc + 0x3D, 0x06) != layout.requestList ||
+            std::memcmp(walk, "\x4C\x8B\x78", 3) || walk[3] != layout.requestHead ||
+            std::memcmp(walk + 0x10, "\x49\x8B\x7F\x20", 4) ||
+            std::memcmp(walk + 0x2F, "\x49\x8B\x47", 3) || walk[0x32] != layout.requestNext ||
+            std::memcmp(walk + 0x38, "\x49\x8B\x4F", 3) || walk[0x3B] != layout.requestOwner ||
+            std::memcmp(walk + 0x25, "\xFF\x90", 2) ||
+            *reinterpret_cast<const unsigned*>(walk + 0x27) != layout.pageStateSlot ||
+            std::memcmp(walk + 0x5E, "\x8B\xBF", 2) ||
+            *reinterpret_cast<const unsigned*>(walk + 0x60) != layout.pageCursorRequest ||
+            *reinterpret_cast<const unsigned*>(recalc + 0x27) != g_InputManagerOffset ||
+            *reinterpret_cast<const unsigned*>(recalc + 0x32) != g_InputModeOffset) {
             Log("Hot switch cursor request layout mismatch; overworld cursor fix disabled");
             return;
         }
@@ -765,7 +763,7 @@ namespace {
         g_NativeCursorSetter = reinterpret_cast<NativeCursorSetter>(const_cast<unsigned char*>(setter));
         g_GetObjectName = reinterpret_cast<GetObjectName>(const_cast<unsigned char*>(nameThunk));
         g_WorldCursorLayout = &layout;
-        Log(overseas ? "Hot switch OS7.2 overworld cursor fix ready" : "Hot switch CN7.2 overworld cursor fix ready");
+        Log(overseas ? "Hot switch OS7.3 overworld cursor fix ready" : "Hot switch CN7.3 overworld cursor fix ready");
     }
 }
 
@@ -785,20 +783,20 @@ void HotSwitch::DisconnectXInput(unsigned index) { g_Pads.Disconnect(index); }
 void HotSwitch::Prepare(Resolver resolve, const GameBuild::Profile& build) {
     if (!IsEnabled() || g_Prepared) return;
     g_Prepared = true;
+    const bool overseas = build.region == GameBuild::Region::OS;
     g_UpdateEntry = resolve(UpdateSignature);
-    g_SetUiMode = reinterpret_cast<SetMode>(resolve(UiModeSignature));
+    g_SetUiMode = reinterpret_cast<SetMode>(resolve(overseas ? OsUiModeSignature : UiModeSignature));
     g_SetInputMode = reinterpret_cast<SetMode>(resolve(InputModeSignature));
     g_Cursor = reinterpret_cast<Update>(resolve(CursorSignature));
     g_BeginMenus = reinterpret_cast<TransitionMenus>(resolve(BeginMenusSignature));
     g_FinishMenus = reinterpret_cast<TransitionMenus>(resolve(FinishMenusSignature));
     // The two native wrappers share HUD/mode/cursor callees. Match the
     // region's two distinct child fields and require both wrappers to agree.
-    const bool overseas = build.region == GameBuild::Region::OS;
     const std::string prefix = SwitchSequencePrefix;
     const auto sequence = static_cast<const unsigned char*>(resolve(
-        (prefix + (overseas ? "E8 02 00 00 48 85 C9" : "88 03 00 00 48 85 C9")).c_str()));
+        (prefix + (overseas ? "48 8B 8E 10 03 00 00 48 85 C9" : "48 8B 8E C0 02 00 00 48 85 C9")).c_str()));
     const auto otherSequence = static_cast<const unsigned char*>(resolve(
-        (prefix + (overseas ? "D8 02 00 00 48 85 C9" : "A0 02 00 00 48 85 C9")).c_str()));
+        (prefix + (overseas ? "48 8B 8E 18 03 00 00 48 85 C9" : "48 8B 8E A8 02 00 00 48 85 C9")).c_str()));
     const auto nativeManager = static_cast<const unsigned char*>(resolve(NativeManagerAccessSignature));
     if (!g_UpdateEntry || !g_SetUiMode || !g_SetInputMode || !g_Cursor || !sequence || !otherSequence || !nativeManager || !g_BeginMenus || !g_FinishMenus) {
         Log("Hot switch signature absent/ambiguous; feature disabled, no fallback scan");
@@ -808,106 +806,86 @@ void HotSwitch::Prepare(Resolver resolve, const GameBuild::Profile& build) {
     // Decode fields from the verified native bodies, not fixed game RVAs.
     const auto update = static_cast<const unsigned char*>(g_UpdateEntry);
     const auto cursor = reinterpret_cast<const unsigned char*>(g_Cursor);
-    g_ManagerSlot = reinterpret_cast<void**>(const_cast<unsigned char*>(update + 0x79 +
-        *reinterpret_cast<const int*>(update + 0x75)));
-    g_UiManagerOffset = *reinterpret_cast<const unsigned*>(update + 0x7C);
-    g_InputBlockedOffset = *reinterpret_cast<const unsigned*>(update + 0x19);
-    // Verified from the original transaction body's loading of the input manager.
-    if (nativeManager[0x4D6] != 0x48 || nativeManager[0x4D7] != 0x8B ||
-        nativeManager[0x4D8] != 0x80 ||
-        Relative(nativeManager + 0x40) != reinterpret_cast<const unsigned char*>(g_ManagerSlot)) {
-        Log("Hot switch input manager pointer cross-check failed; feature disabled");
-        g_Enabled.store(false);
-        return;
-    }
-    g_InputManagerOffset = *reinterpret_cast<const unsigned*>(nativeManager + 0x4D9);
-    g_InputModeOffset = *reinterpret_cast<const unsigned*>(reinterpret_cast<const unsigned char*>(g_SetInputMode) + 0x1E);
-    g_UiModeOffset = *reinterpret_cast<const unsigned*>(reinterpret_cast<const unsigned char*>(g_SetUiMode) + 0x2E);
     const auto uiSetter = reinterpret_cast<const unsigned char*>(g_SetUiMode);
-    // Validate the native wrapper against all three already matched entries.
-    // Its generic HUD getter requires its real MethodInfo, not a null pointer.
-    g_GetHud = reinterpret_cast<GetPage>(const_cast<unsigned char*>(CallTarget(sequence + 0x07)));
-    g_GetUiKind = reinterpret_cast<GetKind>(const_cast<unsigned char*>(CallTarget(sequence + 0x73)));
-    g_RefreshHud = reinterpret_cast<RefreshHud>(const_cast<unsigned char*>(CallTarget(sequence + 0x8A)));
-    g_HudMethodSlot = reinterpret_cast<void**>(const_cast<unsigned char*>(Relative(sequence + 0x03)));
-    // Independently verify that the second 7.2 wrapper points to these same
-    // dependencies, so unrelated page wrappers cannot satisfy the scan.
-    if (CallTarget(otherSequence + 0x07) != reinterpret_cast<const unsigned char*>(g_GetHud) ||
-        CallTarget(otherSequence + 0x73) != reinterpret_cast<const unsigned char*>(g_GetUiKind) ||
-        CallTarget(otherSequence + 0x8A) != reinterpret_cast<const unsigned char*>(g_RefreshHud) ||
-        Relative(otherSequence + 0x03) != reinterpret_cast<const unsigned char*>(g_HudMethodSlot) ||
-        CallTarget(otherSequence + 0x2E) != reinterpret_cast<const unsigned char*>(g_SetUiMode) ||
-        CallTarget(otherSequence + 0x52) != reinterpret_cast<const unsigned char*>(g_SetInputMode) ||
-        CallTarget(otherSequence + 0xA6) != cursor ||
-        Relative(otherSequence + 0x12) != reinterpret_cast<const unsigned char*>(g_ManagerSlot) ||
-        *reinterpret_cast<const unsigned*>(otherSequence + 0x19) != g_UiManagerOffset) {
-        Log("Hot switch 7.2 wrappers disagree; feature disabled");
-        g_Enabled.store(false);
-        return;
-    }
-    // The cursor body independently references the same root and UI slot.
-    const auto cursorSlot = cursor + 0x2F + *reinterpret_cast<const int*>(cursor + 0x2B);
-    const auto cursorUi = *reinterpret_cast<const unsigned*>(cursor + 0x32);
-    if (cursorSlot != reinterpret_cast<const unsigned char*>(g_ManagerSlot) || cursorUi != g_UiManagerOffset ||
+    const auto inputSetter = reinterpret_cast<const unsigned char*>(g_SetInputMode);
+    const auto begin = reinterpret_cast<const unsigned char*>(g_BeginMenus);
+    const auto finish = reinterpret_cast<const unsigned char*>(g_FinishMenus);
+    const auto field = [](const unsigned char* p) { return *reinterpret_cast<const unsigned*>(p); };
+    const auto root = Relative(cursor + 0x27);
+    const auto updateRoot = update + (overseas ? 0x9B : 0xA1);
+    g_ManagerSlot = reinterpret_cast<void**>(const_cast<unsigned char*>(root));
+    g_UiManagerOffset = field(cursor + 0x2E);
+    g_InputManagerOffset = field(sequence + 0x3D);
+    g_InputBlockedOffset = field(update + 0x1E);
+    g_InputModeOffset = field(inputSetter + 0x16);
+    g_UiModeOffset = field(uiSetter + (overseas ? 0x23 : 0x2D));
+
+    // Require both native keyboard wrappers and the full menu transaction
+    // to agree before we call any of their shared routines.
+    const auto hud = CallTarget(sequence + 7);
+    const auto kind = CallTarget(sequence + 0x73);
+    const auto refresh = CallTarget(sequence + 0x7D);
+    const auto hudSlot = Relative(sequence + 3);
+    const auto sameWrapper = [&](const unsigned char* code) {
+        return Relative(code + 3) == hudSlot && CallTarget(code + 7) == hud &&
+            Relative(code + 0x12) == root && field(code + 0x19) == g_UiManagerOffset &&
+            CallTarget(code + 0x2E) == uiSetter && Relative(code + 0x36) == root &&
+            field(code + 0x3D) == g_InputManagerOffset && CallTarget(code + 0x52) == inputSetter &&
+            CallTarget(code + 0x73) == kind && CallTarget(code + 0x7D) == refresh &&
+            field(code + 0x8C) == g_InputManagerOffset && CallTarget(code + 0x95) == cursor;
+    };
+    if (!hud || !kind || !refresh || !sameWrapper(sequence) || !sameWrapper(otherSequence) ||
+        Relative(nativeManager + 0x38) != root || CallTarget(nativeManager + 0x22A) != begin ||
+        CallTarget(nativeManager + 0x24C) != uiSetter ||
+        CallTarget(nativeManager + (overseas ? 0x2A1 : 0x2A4)) != inputSetter ||
+        Relative(updateRoot + 3) != root || field(updateRoot + 0xA) != g_UiManagerOffset ||
         !g_InputBlockedOffset || g_InputBlockedOffset >= 0x1000 ||
         !g_InputManagerOffset || g_InputManagerOffset >= 0x40000 ||
-        (g_InputManagerOffset % sizeof(void*)) ||
+        g_InputManagerOffset % sizeof(void*) ||
         g_UiModeOffset != build.uiModeOffset || g_InputModeOffset != build.inputModeOffset ||
-        g_InputModeOffset != *reinterpret_cast<const unsigned*>(cursor + 0x16) ||
-        g_InputModeOffset != *reinterpret_cast<const unsigned*>(update + 0x4D) ||
-        CallTarget(sequence + 0x2E) != uiSetter ||
-        CallTarget(sequence + 0x52) != reinterpret_cast<const unsigned char*>(g_SetInputMode) ||
-        CallTarget(sequence + 0xA6) != cursor ||
-        Relative(sequence + 0x12) != reinterpret_cast<const unsigned char*>(g_ManagerSlot) ||
-        *reinterpret_cast<const unsigned*>(sequence + 0x19) != g_UiManagerOffset ||
-        !g_GetHud || !g_GetUiKind || !g_RefreshHud ||
-        CallTarget(uiSetter + 0x58) != reinterpret_cast<const unsigned char*>(g_GetUiKind) ||
-        uiSetter[0x5D] != 0x89 || uiSetter[0x5E] != 0x86 ||
-        uiSetter[0xC7] != 0xFF || uiSetter[0xC8] != 0x90) {
+        field(cursor + 0x12) != g_InputModeOffset ||
+        field(update + (overseas ? 0x90 : 0x96)) != g_InputModeOffset ||
+        CallTarget(uiSetter + (overseas ? 0x53 : 0x57)) != kind) {
         Log("Hot switch native field cross-check failed; feature disabled");
         g_Enabled.store(false);
         return;
     }
-    const auto layout = CallTarget(uiSetter + 0x50);
-    if (!layout || layout[0x88] != 0x48 || layout[0x89] != 0x89 || layout[0x8A] != 0xBE) {
-        Log("Hot switch UI layout body check failed; feature disabled");
-        g_Enabled.store(false);
-        return;
-    }
-    g_UiKindOffset = *reinterpret_cast<const unsigned*>(uiSetter + 0x5F);
-    g_PagesOffset = MemberLoadOffset(uiSetter + 0x6B, 0x06); // rax, [rsi+offset]
-    g_PageRefreshOffset = *reinterpret_cast<const unsigned*>(uiSetter + 0xC9);
-    g_ReferenceOffset = *reinterpret_cast<const unsigned*>(layout + 0x8B);
-    const auto begin = reinterpret_cast<const unsigned char*>(g_BeginMenus);
-    const auto finish = reinterpret_cast<const unsigned char*>(g_FinishMenus);
-    const auto preparePage = CallTarget(begin + 0x8F);
-    if (!preparePage || !CallTarget(begin + 0x4A) || CallTarget(begin + 0x4A) != CallTarget(finish + 0x4A) ||
-        !g_PagesOffset || MemberLoadOffset(begin + 0xF8, 0x0E) != g_PagesOffset ||
-        MemberLoadOffset(finish + 0x112, 0x0B) != g_PagesOffset ||
-        Relative(preparePage + 0x2B) != reinterpret_cast<const unsigned char*>(g_ManagerSlot) ||
-        *reinterpret_cast<const unsigned*>(preparePage + 0x32) != g_UiManagerOffset ||
-        *reinterpret_cast<const unsigned*>(preparePage + 0x42) != g_InputManagerOffset ||
-        *reinterpret_cast<const unsigned*>(preparePage + 0x51) != g_UiModeOffset ||
-        *reinterpret_cast<const unsigned*>(preparePage + 0x57) != g_InputModeOffset ||
-        preparePage[0x1F] != 0x83 || preparePage[0x20] != 0xBF ||
-        preparePage[0x63] != 0x80 || preparePage[0x64] != 0xBF ||
-        preparePage[0x6A] != 0x48 || preparePage[0x6B] != 0x8B || preparePage[0x6C] != 0x47 ||
-        preparePage[0x92] != 0x89 || preparePage[0x93] != 0x68 ||
-        preparePage[0x95] != 0x89 || preparePage[0x96] != 0x70 ||
-        preparePage[0x9F] != 0x89 || preparePage[0xA0] != 0x58 ||
-        preparePage[0xA2] != 0x44 || preparePage[0xA3] != 0x89 || preparePage[0xA4] != 0x70) {
+    g_GetHud = reinterpret_cast<GetPage>(const_cast<unsigned char*>(hud));
+    g_GetUiKind = reinterpret_cast<GetKind>(const_cast<unsigned char*>(kind));
+    g_RefreshHud = reinterpret_cast<RefreshHud>(const_cast<unsigned char*>(refresh));
+    g_HudMethodSlot = reinterpret_cast<void**>(const_cast<unsigned char*>(hudSlot));
+
+    const auto layout = CallTarget(uiSetter + (overseas ? 0x4B : 0x4F));
+    const auto preparePage = CallTarget(begin + (overseas ? 0x82 : 0x7F));
+    const auto moveNext = CallTarget(uiSetter + (overseas ? 0x8C : 0x97));
+    const auto refreshCall = uiSetter + (overseas ? 0xA9 : 0xB4);
+    g_PagesOffset = MemberLoadOffset(uiSetter + (overseas ? 0x62 : 0x6A), 0x06);
+    if (!layout || !preparePage || !moveNext ||
+        std::memcmp(layout + (overseas ? 0x82 : 0x97), "\x48\x89\xBE", 3) ||
+        std::memcmp(refreshCall, "\xFF\x90", 2) ||
+        !g_PagesOffset || MemberLoadOffset(begin + (overseas ? 0xE6 : 0xE0), 0x0B) != g_PagesOffset ||
+        MemberLoadOffset(finish + (overseas ? 0xDC : 0xD6), 0x0B) != g_PagesOffset ||
+        Relative(preparePage + 0x2E) != root || field(preparePage + 0x35) != g_UiManagerOffset ||
+        field(preparePage + 0x47) != g_InputManagerOffset || field(preparePage + 0x59) != g_UiModeOffset ||
+        field(preparePage + 0x5F) != g_InputModeOffset ||
+        std::memcmp(preparePage + 0x17, "\x83\xB9", 2) || std::memcmp(preparePage + 0x6B, "\x80\xBB", 2) ||
+        std::memcmp(moveNext + 0x1D, "\x8B\x50", 2) || std::memcmp(moveNext + 0x27, "\x48\x8B\x40", 3)) {
         Log("Hot switch native menu transition cross-check failed; feature disabled");
         g_Enabled.store(false);
         return;
     }
-    // Native stack count and backing array, read by the HUD guard and diagnostics.
-    g_PageCountOffset = overseas ? 0x24 : 0x20;
-    g_PageItemsOffset = overseas ? 0x10 : 0x18;
-    g_PageReadyOffset = *reinterpret_cast<const unsigned*>(preparePage + 0x21);
-    g_PageDirtyOffset = *reinterpret_cast<const unsigned*>(preparePage + 0x65);
-    g_PageModeStateOffset = preparePage[0x6D];
-    g_PreviousUiOffset = preparePage[0x94]; g_PreviousInputOffset = preparePage[0x97];
-    g_TargetUiOffset = preparePage[0xA1]; g_TargetInputOffset = preparePage[0xA5];
+    g_UiKindOffset = field(uiSetter + (overseas ? 0x5A : 0x5E));
+    g_PageRefreshOffset = field(refreshCall + 2);
+    g_ReferenceOffset = field(layout + (overseas ? 0x85 : 0x9A));
+    g_PageCountOffset = moveNext[0x1F];
+    g_PageItemsOffset = moveNext[0x2A];
+    g_PageReadyOffset = field(preparePage + 0x19);
+    g_PageDirtyOffset = field(preparePage + 0x6D);
+    g_PageModeStateOffset = overseas ? preparePage[0x7C] : field(preparePage + 0x7C);
+    g_PreviousUiOffset = preparePage[overseas ? 0x89 : 0x8C];
+    g_PreviousInputOffset = preparePage[overseas ? 0x9A : 0xA0];
+    g_TargetUiOffset = preparePage[overseas ? 0xAE : 0xB7];
+    g_TargetInputOffset = preparePage[overseas ? 0xBA : 0xC6];
     PrepareWorldCursorFix(build, nativeManager, begin);
     // The input manager is the receiver supplied by its own native update;
     // no additional root-table offset or setting-page instance is guessed.
@@ -940,5 +918,5 @@ void HotSwitch::Install() {
         return;
     }
     g_Ready.store(true, std::memory_order_release);
-    Log("7.2 native menu transition ready; begin/UI/input/HUD/cursor/finish");
+    Log("7.3 native menu transition ready; begin/UI/input/HUD/cursor/finish");
 }

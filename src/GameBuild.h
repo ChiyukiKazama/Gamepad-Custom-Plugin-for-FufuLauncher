@@ -2,7 +2,7 @@
 #include <Windows.h>
 #include <cstdint>
 
-// Verified against cn72.exe and os72.exe. A launcher version label alone
+// Verified against the two 7.3 executables. A launcher version label alone
 // cannot select a native memory layout.
 namespace GameBuild {
     enum class Region { CN, OS };
@@ -13,12 +13,12 @@ namespace GameBuild {
         std::uintptr_t setActiveRva;
         unsigned uiModeOffset, inputModeOffset;
     };
-    inline constexpr Profile CN72{ Region::CN, L"YuanShen.exe", 0x6AD886FB, 0x1B65F000, 0x1463FC0, 0x324, 0x1AC };
-    inline constexpr Profile OS72{ Region::OS, L"GenshinImpact.exe", 0x6AD8992C, 0x1B690000, 0x1464FC0, 0x370, 0x158 };
+    inline constexpr Profile CN73{ Region::CN, L"YuanShen.exe", 0x6B0FE040, 0x164BE000, 0x4C95C0, 0x348, 0x150 };
+    inline constexpr Profile OS73{ Region::OS, L"GenshinImpact.exe", 0x6B0FEFC5, 0x164CB000, 0x4C12D0, 0x31C, 0x15C };
 
     inline const Profile* Match(const wchar_t* executable, const void* image) {
-        const Profile* build = !_wcsicmp(executable, CN72.executable) ? &CN72 :
-            !_wcsicmp(executable, OS72.executable) ? &OS72 : nullptr;
+        const Profile* build = !_wcsicmp(executable, CN73.executable) ? &CN73 :
+            !_wcsicmp(executable, OS73.executable) ? &OS73 : nullptr;
         if (!build || !image) return nullptr;
         const auto bytes = static_cast<const unsigned char*>(image);
         const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(bytes);

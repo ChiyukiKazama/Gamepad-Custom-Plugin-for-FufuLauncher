@@ -46,7 +46,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         run: ./scripts/tests/release-context.test.ps1
 
-      - name: Fetch pinned build-only Patterns and MinHook dependency
+      - name: Fetch pinned build-only MinHook dependency
         uses: actions/checkout@v5
         with:
           repository: ChiyukiKazama/FufuLauncher.UnlockerIsland
@@ -54,7 +54,6 @@ jobs:
           path: .ci-dependencies/UnlockerIsland
           persist-credentials: false
           sparse-checkout: |
-            FufuLauncher.UnlockerIsland/Patterns
             FufuLauncher.UnlockerIsland/MinHook
 
       - name: Build Release x64 with version resources

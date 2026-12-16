@@ -4,7 +4,7 @@
 
 当前版本：**1.2.1**。
 
-当前适配国服和国际服 **7.2**，需要同时使用适配对应游戏的启动器主插件。两服共用 DLL 和配置，插件按进程名及 PE 指纹选择对应的原生入口和字段。
+当前适配国服和国际服 **7.3**，需要同时使用适配对应游戏的启动器主插件。两服共用 DLL 和配置，插件按进程名及 PE 指纹选择对应的原生入口和字段。
 
 ## 功能
 
@@ -22,7 +22,7 @@
 
 更新 DLL 必须重启游戏，运行中仅支持热重载快捷键和镜头灵敏度系数。升级时保留原有地图开关、按键和灵敏度值，不直接用发布包默认配置覆盖个人设置。
 
-从 7.1 配置升级时，将 `[General] GameVersion` 更新为 `7.2`，保留各功能节的个人 `Value`。
+从旧版配置升级时，将 `[General] GameVersion` 更新为 `7.3`，保留各功能节的个人 `Value`。
 
 从旧 `XboxGamepadPlugin` 升级时，完全退出游戏，用新 DLL 替换旧 `XboxGamepadPlugin.dll`，并将原配置 `[General]` 的 `Name` 改为 `手柄自定义插件`、`File` 改为 `GamepadCustomPlugin.dll`。功能节名及个人 `Value` 保持原样；旧目录可以继续使用，也可改名为 `GamepadCustomPlugin`。确保启动器的插件目录内只保留一份本插件，避免同时加载两个版本。
 
@@ -39,7 +39,7 @@
 
 在启动器设置页修改后自动保存。三项设置会在文件保存完成后自动应用；手动编辑同目录 `config.ini` 也适用。`DualSenseEdgeView` 只在游戏启动时读取，改动后需重启游戏。改绑或切换地图开关时，已按住的键需先松开再按，避免误触。
 
-`GamepadUseKeyboardScale` 启用后，两服 7.2 的手柄 UI 请求 1920×1080 参考分辨率时改用 1600×900。由游戏原有的画布布局流程应用，独立于全局热切换，沿用手柄输入模式、UI 类型和按键提示逻辑。
+`GamepadUseKeyboardScale` 启用后，两服 7.3 的手柄 UI 请求 1920×1080 参考分辨率时改用 1600×900。由游戏原有的画布布局流程应用，独立于全局热切换，沿用手柄输入模式、UI 类型和按键提示逻辑。
 
 地图按键使用通用配置协议 `Type = enum`、`OptionsSource = gamepad`，需要支持该协议的启动器。Xbox 连接时显示 Xbox 按键名，标准 DualSense 连接时显示 DS 按键名；两者同时可见或都未连接时显示合并名称，插拔后刷新。换库保留已有绑定，只有主动选择才保存。旧配置只需修改这两个元数据字段，保留原 Value；旧启动器仍可用文本输入编辑按键名称。
 
@@ -87,7 +87,7 @@ DualSense 名称也可用于配置，不区分大小写。`X` 仍表示 Xbox X /
 
 工程文件为 `GamepadCustomPlugin.vcxproj`。`src/XInputBackend.cpp/.h` 负责 Xbox 及虚拟 Xbox 的 XInput 接入，`src/DualSenseBackend.cpp/.h` 负责原生 DualSense 驱动接入，`src/DualSenseHidBackend.cpp/.h` 负责 PS5 的 Windows HID 报告副本及解码接入，`src/DualSenseIdentity.cpp/.h` 负责把 DualSense Edge 的身份呈现为标准 DualSense。`DualSenseState.h` 负责通用状态转换，`DualSenseHidState.h` 负责解码数据与按键路由之间的转换。入口、配置、地图、灵敏度与按键路由使用通用文件名。
 
-需要 Windows、PowerShell 7、Visual Studio 2026 C++ 构建工具、Windows SDK、`v145` 工具集，以及相邻的 `FufuLauncher.UnlockerIsland` 源码。通过 `vswhere` 查找 MSBuild，只读取主插件的 Patterns 定义和 MinHook 库，不重新编译或修改主插件。
+需要 Windows、PowerShell 7、Visual Studio 2026 C++ 构建工具、Windows SDK、`v145` 工具集，以及相邻的 `FufuLauncher.UnlockerIsland` 源码。通过 `vswhere` 查找 MSBuild，只读取主插件的 MinHook 库，不重新编译或修改主插件。
 
 在源码目录双击 `publish.cmd`，或运行：
 

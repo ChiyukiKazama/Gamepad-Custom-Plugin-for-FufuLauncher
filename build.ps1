@@ -18,7 +18,7 @@ if (-not $MSBuildPath -or -not (Test-Path -LiteralPath $MSBuildPath -PathType Le
     throw 'MSBuild not found. Install Visual Studio 2026 C++ Build Tools, or specify -MSBuildPath.'
 }
 $UnlockerIslandRoot = (Resolve-Path -LiteralPath $UnlockerIslandRoot).Path
-foreach ($dependency in @('Patterns/Patterns.h', 'MinHook/MinHook.h', 'MinHook/libMinHook.x64.lib')) {
+foreach ($dependency in @('MinHook/MinHook.h', 'MinHook/libMinHook.x64.lib')) {
     $path = Join-Path $UnlockerIslandRoot "FufuLauncher.UnlockerIsland/$dependency"
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required build dependency not found: $path" }
 }

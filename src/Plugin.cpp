@@ -203,12 +203,12 @@ namespace {
         }
         const auto* build = GameBuild::Match(executable.c_str(), GetModuleHandleW(nullptr));
         if (!build) {
-            Log("Unsupported game build; verified CN/OS 7.2 fingerprint required");
+            Log("Unsupported game build; verified CN/OS 7.3 fingerprint required");
             return 0;
         }
         NativePages::Configure(Log, true, g_Diagnostics, hotSwitch, true, g_Directory.c_str(), *build);
-        Log(hotSwitch ? "GamepadCustomPlugin 1.1.1 started; global input hot switch enabled" :
-            "GamepadCustomPlugin 1.1.1 started; map binding and camera sensitivity; diagnostics opt-in");
+        Log(hotSwitch ? "GamepadCustomPlugin started; global input hot switch enabled" :
+            "GamepadCustomPlugin started; map binding and camera sensitivity; diagnostics opt-in");
         if (!watching) Log("Config notifications unavailable; settings require game restart (no polling fallback)");
         if (MH_Initialize() != MH_OK) {
             Log("MinHook initialization failed; input unchanged");

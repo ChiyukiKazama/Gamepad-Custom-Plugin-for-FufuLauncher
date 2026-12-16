@@ -10,7 +10,6 @@
 #include <string>
 
 #include "MinHook.h"
-#include "Patterns/Patterns.h"
 #include "NativePages.h"
 #include "NativeInputEvent.h"
 #include "PageRedirectRequest.h"
@@ -31,17 +30,36 @@ namespace {
     // event, instance, MethodInfo, or the game-owned map availability checks.
     using Dispatch = bool (WINAPI*)(void*, const void*, void*);
     constexpr const char* InputDispatchSignature =
-        "56 57 55 53 48 81 EC ? ? ? ? 48 89 D3 48 89 CE C6 44 24 ? 00 "
-        "48 C7 44 24 ? 00 00 00 00 48 C7 44 24 ? 00 00 00 00 "
-        "48 C7 44 24 ? 00 00 00 00 48 C7 44 24 ? 00 00 00 00 "
-        "80 3D ? ? ? ? 00 0F 85 ? ? ? ? 8B 53 04";
-    // The observed map action 3 tests this game-state predicate. Action 272
-    // tests the same predicate with the opposite condition and joins the same
-    // handler. Select the appropriate existing branch, not both or a bypass.
-    constexpr const char* MapBranchSignature =
-        "48 8B 0D ? ? ? ? 80 B9 C7 00 00 00 00 0F 84 ? ? ? ? E8 ? ? ? ? "
-        "84 C0 0F 85 ? ? ? ? 48 8B 0D ? ? ? ? 80 B9 C7 00 00 00 00 "
-        "0F 84 ? ? ? ? 8B 15 ? ? ? ? 48 89 F1 45 31 C0 E8 ? ? ? ? E9 ? ? ? ?";
+        "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 28 02 00 00 48 8D "
+        "AC 24 80 00 00 00 48 C7 85 98 01 00 00 FE FF FF FF 49 89 D6 C6 "
+        "85 8F 01 00 00 00 31 C0 48 89 85 68 01 00 00 48 89 85 50 01 00 "
+        "00 48 89 85 58 01 00 00 48 89 85 60 01 00 00 80 3D ? ? ? F5 "
+        "01 48 89 8D 90 01 00 00 0F 84 3C 02 00 00 41 8B 76 04 49 8D 5E "
+        "08 80 3D";
+    constexpr const char* GetNameSignature =
+        "40 53 48 81 EC 80 00 00 00 48 8B D9 48 85 C9 0F 84 DC 00 00 00 "
+        "E8 D6 DC FF FF 48 85 C0 0F 84 CE 00 00 00 48";
+    constexpr const char* FovSignature =
+        "0F 29 74 24 50 48 8B D9 0F 28 F1 E8 2A C9 D4 FF 48 85 C0 0F 84 "
+        "86 00 00 00 E8 1C C9 D4 FF 48 8B C8 48 8B 10 FF 92 F8 00";
+    // Both map actions call the same predicate and test opposite results.
+    // The alternate branch then jumps into the normal handler.
+    const unsigned char* MapPredicate(const unsigned char* dispatch, bool overseas) {
+        if (!dispatch) return nullptr;
+        const auto normal = dispatch + (overseas ? 0x1045 : 0x1042);
+        const auto alternate = dispatch + (overseas ? 0x2103 : 0x2298);
+        const auto target = [](const unsigned char* op) {
+            return op + 5 + *reinterpret_cast<const int*>(op + 1);
+        };
+        if (normal[20] != 0xE8 || alternate[20] != 0xE8 ||
+            target(normal + 20) != target(alternate + 20) ||
+            std::memcmp(normal + 25, "\x84\xC0\x0F\x85", 4) ||
+            std::memcmp(alternate + 25, "\x84\xC0\x0F\x84", 4) ||
+            target(normal + 28) != target(alternate + 28) ||
+            alternate[33] != 0xE9 || target(alternate + 33) != normal + 33)
+            return nullptr;
+        return target(normal + 20);
+    }
     using AlternateMapState = bool (WINAPI*)();
     AlternateMapState g_AlternateMapState = nullptr;
     PageRedirectRequest g_MapRequest;
@@ -81,7 +99,7 @@ namespace {
         return window && GetWindowThreadProcessId(window, &pid) && pid == GetCurrentProcessId();
     }
 
-    void* FindEntry(const Signature& pattern, bool firstMatchOnly = false) {
+    void* FindEntry(const Signature& pattern) {
         const auto base = reinterpret_cast<const unsigned char*>(GetModuleHandleW(nullptr));
         const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
         if (!base || dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
@@ -103,8 +121,7 @@ namespace {
                 if (memory.State == MEM_COMMIT && !(memory.Protect & PAGE_GUARD) &&
                     (memory.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
                     const unsigned char* match = nullptr;
-                    const unsigned count = pattern.Find(cursor, regionEnd - cursor, match, firstMatchOnly);
-                    if (count && firstMatchOnly) return const_cast<unsigned char*>(match);
+                    const unsigned count = pattern.Find(cursor, regionEnd - cursor, match);
                     if (count > 1 || (count && result)) return nullptr;
                     if (count) result = match;
                 }
@@ -306,20 +323,17 @@ void NativePages::Prepare() {
     const auto gameNt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(game + gameDos->e_lfanew);
     g_GameBegin = reinterpret_cast<std::uintptr_t>(game);
     g_GameEnd = g_GameBegin + gameNt->OptionalHeader.SizeOfImage;
-    // Both 7.2 builds use these signatures and the 32-byte event ABI. Require unique
+    // Both 7.3 builds use these signatures and the 32-byte event ABI. Require unique
     // matches; InnerDispatcher is not on this native input route.
     if (g_MapBinding || g_Diagnostics) g_PageEntry = FindEntry(Signature(InputDispatchSignature));
     if (g_MapBinding) {
-        const auto branch = static_cast<const unsigned char*>(FindEntry(Signature(MapBranchSignature)));
-        if (branch) {
-            // E8 at +20 is the state predicate used by the map action branch.
-            const auto target = branch + 25 + *reinterpret_cast<const int*>(branch + 21);
-            const auto address = reinterpret_cast<std::uintptr_t>(target);
-            if (address >= g_GameBegin && address < g_GameEnd)
-                g_AlternateMapState = reinterpret_cast<AlternateMapState>(const_cast<unsigned char*>(target));
-        }
+        const auto target = MapPredicate(static_cast<const unsigned char*>(g_PageEntry),
+            g_Build->region == GameBuild::Region::OS);
+        const auto address = reinterpret_cast<std::uintptr_t>(target);
+        if (address >= g_GameBegin && address < g_GameEnd)
+            g_AlternateMapState = reinterpret_cast<AlternateMapState>(const_cast<unsigned char*>(target));
         if (!g_AlternateMapState) {
-            Log("Map branch signature absent/ambiguous; binding disabled, no fallback scan");
+            Log("Map branch targets or conditions mismatched; binding disabled, no fallback scan");
             g_MapBinding = false;
         }
     }
@@ -334,14 +348,10 @@ void NativePages::Prepare() {
         Log("Input signature absent/ambiguous or existing SetActive body mismatched; no hook or fallback search");
         return;
     }
-    // The existing main plugin deliberately takes the first GetName match.
-    // Current CN has two equivalent getter wrappers: same success path/vtable
-    // slot and string creation target, differing only in diagnostic line number.
-    // Match the main plugin's selection; this is not an alternate-pattern retry.
     if (g_Diagnostics)
-        g_GetName = reinterpret_cast<GetName>(FindEntry(Signature(Patterns::GetName), true));
-    // Only the unchanged tail is scanned; entry bytes may already be detoured.
-    const auto fovTail = static_cast<const unsigned char*>(FindEntry(Signature(Patterns::ChangeFOV, 6)));
+        g_GetName = reinterpret_cast<GetName>(FindEntry(Signature(GetNameSignature)));
+    // The first six bytes can already belong to the main plugin's detour.
+    const auto fovTail = static_cast<const unsigned char*>(FindEntry(Signature(FovSignature)));
     g_FovEntry = fovTail ? fovTail - 6 : nullptr;
     if ((g_Diagnostics && !g_GetName) || !g_FovEntry) {
         Log("Required native signatures absent or ambiguous; input remains unchanged (no fallback scan)");

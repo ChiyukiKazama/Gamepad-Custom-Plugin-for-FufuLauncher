@@ -10,15 +10,14 @@
 #include "NativePages.h"
 
 namespace {
-    // CN/OS 7.2 UI manager reference-resolution getter. The normal gamepad
+    // CN/OS 7.3 UI manager reference-resolution getter. The normal gamepad
     // branch returns 1920x1080 and the PC branch returns 1600x900.
     constexpr const char* ReferenceSignature =
-        "56 48 83 EC 20 48 89 CA 80 3D ? ? ? ? 00 75 ? "
-        "48 BE 00 00 A0 44 00 00 34 44 8B 82 ? ? ? ? 83 F8 02 74 ? "
-        "83 F8 01 75 ? 48 BE 00 00 C8 44 00 00 61 44 EB ? "
-        "80 3D ? ? ? ? 00 48 8B 05 ? ? ? ? 75 ? 48 8B 80 ? ? ? ? "
-        "48 85 C0 74 ? 8B 88 ? ? ? ? E8 ? ? ? ? 84 C0 75 ? "
-        "48 BE 00 00 F0 44 00 00 87 44 48 89 F0";
+        "56 48 83 EC 30 48 89 CA 80 3D AB 93 DD F6 01 74 38 8B 82 48 03 "
+        "00 00 83 F8 01 75 51 48 8D 74 24 28 48 C7 06 00 00 00 00";
+    constexpr const char* OsReferenceSignature =
+        "56 48 83 EC 20 48 89 CA 80 3D BA D9 DB F6 01 74 1B 8B 82 1C 03 "
+        "00 00 83 F8 01 75 34 48 B8 00 00 C8 44 00 00 61 44";
     constexpr int GamepadUiMode = 2;
 
     // The native eight-byte Vector2 is passed in RAX on this build.
@@ -43,15 +42,20 @@ namespace {
 }
 
 void GamepadLayout::Install(Logger log, const GameBuild::Profile& build) {
-    auto* entry = static_cast<unsigned char*>(NativePages::FindNative(ReferenceSignature));
+    const bool overseas = build.region == GameBuild::Region::OS;
+    auto* entry = static_cast<unsigned char*>(NativePages::FindNative(
+        overseas ? OsReferenceSignature : ReferenceSignature));
     if (!entry) {
         log("Gamepad UI scale signature absent or ambiguous; native layout retained");
         return;
     }
-    unsigned modeOffset = 0, globalModeOffset = 0;
-    std::memcpy(&modeOffset, entry + 0x1D, sizeof(modeOffset));
-    std::memcpy(&globalModeOffset, entry + 0x55, sizeof(globalModeOffset));
-    if (modeOffset != build.uiModeOffset || globalModeOffset != modeOffset) {
+    // CN constructs Vector2 from scalar constants. OS returns packed values.
+    // Both read the UI mode at the same instruction and return the vector in RAX.
+    unsigned modeOffset = 0;
+    std::memcpy(&modeOffset, entry + 0x13, sizeof(modeOffset));
+    const auto gamepadBranch = entry + (overseas ? 0x5A : 0x6D);
+    if (modeOffset != build.uiModeOffset ||
+        std::memcmp(gamepadBranch, "\x83\xF8\x02\x75", 4) != 0) {
         log("Gamepad UI mode field mismatched; native layout retained");
         return;
     }

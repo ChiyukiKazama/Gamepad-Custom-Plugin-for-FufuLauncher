@@ -13,42 +13,29 @@
 #include "GameBuild.h"
 
 namespace {
-    // Rewired driver and element fields verified in the 7.2 native parser,
+    // Rewired driver and element fields verified in the 7.3 native parser,
     // constructor, element update routines and dispose/transport path.
     struct DriverLayout {
-        unsigned buttons, axes, hats, report, bluetooth;
-        unsigned axisValue, hatValue, hatTime;
+        unsigned buttons, axes, hats, bluetooth;
+        unsigned bufferLength, bufferData, buttonValue, buttonTime, axisValue;
+        std::uintptr_t axisUpdate, hatUpdate, transport;
+        unsigned bluetoothReportOffset;
     };
-    constexpr DriverLayout CnLayout{ 0x48, 0x30, 0x20, 0xC0, 0x163, 0x20, 0x3C, 0x30 };
-    constexpr DriverLayout OsLayout{ 0x38, 0x20, 0x40, 0x80, 0x169, 0x28, 0x34, 0x38 };
-    constexpr unsigned Disposed = 0x50, ButtonValue = 0x20, ButtonTime = 0x28, AxisTime = 0x40;
+    constexpr DriverLayout CnLayout{ 0x18, 0x10, 0x30, 0x14E, 0x18, 0x10, 0x28, 0x20, 0x3C,
+        0x14E4F7F0, 0x14EA3E30, 0x14E8F9B0, 0x3F };
+    constexpr DriverLayout OsLayout{ 0x40, 0x30, 0x18, 0x115, 0x10, 0x18, 0x20, 0x28, 0x38,
+        0x14E5DB90, 0x14EB1E90, 0x14E9DA00, 0x42 };
+    constexpr unsigned Disposed = 0x50, Report = 0xA8, AxisTime = 0x28, HatValue = 0x38, HatTime = 0x30;
     const DriverLayout* g_Layout = nullptr;
     constexpr const char* ParseSignature =
-        "41 57 41 56 56 57 53 48 83 EC 40 0F 29 74 24 30 66 0F 28 F3 "
-        "44 89 C7 48 89 D3 49 89 CF 80 3D ? ? ? ? 00 0F 84 ? ? ? ? "
-        "48 85 DB 74 ? 49 8B 8F ? ? ? ? 48 85 C9 0F 84 ? ? ? ? "
-        "44 8B 49 14 41 39 F9 7E ? 31 C0 E9 ? ? ? ? 66 0F 28 C6 "
-        "F2 41 0F 5C 87 ? ? ? ? F2 0F 5A C0 F3 41 0F 11 87 ? ? ? ? "
-        "F2 41 0F 11 B7 ? ? ? ? C7 44 24 28 00 00 00 00 C7 44 24 20 00 00 00 00 "
-        "48 89 DA 41 89 F8 E8 ? ? ? ?";
+        "41 56 56 57 55 53 48 83 EC 40 0F 29 74 24 30 66 0F 28 F3 44 89 "
+        "C7 48 89 D3 48 89 CE 80 3D ? ? ? F0 00 0F 84 7C 02 00 00 45 "
+        "31 F6 48 89 D9 31 D2 E8 ? ? ? FF 84 C0 74 13 44 89 F0 0F 28 "
+        "74 24 30 48 83 C4 40 5B 5D 5F 5E 41 5E";
     constexpr const char* DisposeSignature =
-        "55 56 57 53 48 83 EC 48 48 8D 6C 24 40 48 C7 45 00 FE FF FF FF "
-        "80 79 50 00 0F 85 ? ? ? ? 48 89 CE C6 41 50 01 84 D2 0F 84 ? ? ? ? "
-        "48 8B 46 10 48 85 C0 74 ? 8B 78 18 85 FF 7E ? 31 DB EB ? "
-        "66 66 66 66 66 2E 0F 1F 84 00 00 00 00 00 FF C3 39 DF 74 ? "
-        "48 8B 46 10 48 85 C0 0F 84 ? ? ? ? 3B 58 18 0F 83 ? ? ? ? "
-        "48 63 CB 48 8B 44 C8 20 48 85 C0 0F 84 ? ? ? ? C7 40 18 00 00 00 00 "
-        "48 8B 40 10 48 85 C0 74 ? 48 8B 50 28 48 8B 48 40 FF 50 18 EB ? "
-        "80 BE 45 01 00 00 00";
-    constexpr const char* OsDisposeSignature =
-        "55 56 57 53 48 83 EC 48 48 8D 6C 24 40 48 C7 45 00 FE FF FF FF "
-        "80 79 50 00 0F 85 ? ? ? ? 48 89 CE C6 41 50 01 84 D2 0F 84 ? ? ? ? "
-        "48 8B 46 28 48 85 C0 74 ? 8B 78 18 85 FF 7E ? 31 DB EB ? "
-        "66 66 66 66 66 2E 0F 1F 84 00 00 00 00 00 FF C3 39 DF 74 ? "
-        "48 8B 46 28 48 85 C0 0F 84 ? ? ? ? 3B 58 18 0F 83 ? ? ? ? "
-        "48 63 CB 48 8B 44 C8 20 48 85 C0 0F 84 ? ? ? ? C7 40 20 00 00 00 00 "
-        "48 8B 40 10 48 85 C0 74 ? 48 8B 50 28 48 8B 48 40 FF 50 18 EB ? "
-        "80 BE DB 00 00 00 00";
+        "56 53 48 83 EC 28 80 79 50 00 75 0E 48 89 CE 89 D3 E8 ? ? FB "
+        "FF 84 DB 75 07 48 83 C4 28 5B 5E C3 48 89 F1 E8 ? C8 FF FF 80 "
+        "BE ? ? 00 00 01 74 ? 48 8B 8E A8 00 00 00 48 85 C9";
     using Parse = bool (WINAPI*)(void*, const void*, int, double, void*);
     using Dispose = void (WINAPI*)(void*, bool, void*);
     Parse g_OriginalParse = nullptr;
@@ -75,18 +62,18 @@ namespace {
             const auto buttons = Field<void*>(driver, g_Layout->buttons);
             const auto axes = Field<void*>(driver, g_Layout->axes);
             const auto hats = Field<void*>(driver, g_Layout->hats);
-            const auto report = Field<void*>(driver, g_Layout->report);
+            const auto report = Field<void*>(driver, Report);
             if (!buttons || !axes || !hats || !report ||
                 Field<std::size_t>(buttons, 0x18) != state.buttons.size() ||
                 Field<std::size_t>(axes, 0x18) != state.axes.size() ||
-                Field<std::size_t>(hats, 0x18) != 1 || Field<int>(report, 0x14) != 64) return false;
-            const auto bytes = Field<const unsigned char*>(report, 0x18);
+                Field<std::size_t>(hats, 0x18) != 1 || Field<int>(report, g_Layout->bufferLength) != 64) return false;
+            const auto bytes = Field<const unsigned char*>(report, g_Layout->bufferData);
             bluetooth = Field<unsigned char>(driver, g_Layout->bluetooth) != 0;
             if (!bytes || bytes[0] != (bluetooth ? 0x31 : 0x01)) return false;
             for (std::size_t index = 0; index < state.buttons.size(); ++index) {
                 const auto element = Field<void*>(buttons, 0x20 + index * sizeof(void*));
-                if (!element || Field<unsigned char>(element, ButtonValue) > 1) return false;
-                state.buttons[index] = Field<unsigned char>(element, ButtonValue) != 0;
+                if (!element || Field<unsigned char>(element, g_Layout->buttonValue) > 1) return false;
+                state.buttons[index] = Field<unsigned char>(element, g_Layout->buttonValue) != 0;
             }
             for (std::size_t index = 0; index < state.axes.size(); ++index) {
                 const auto element = Field<void*>(axes, 0x20 + index * sizeof(void*));
@@ -95,7 +82,7 @@ namespace {
             }
             const auto hat = Field<void*>(hats, 0x20);
             if (!hat) return false;
-            state.hat = Field<int>(hat, g_Layout->hatValue);
+            state.hat = Field<int>(hat, HatValue);
             return state.IsValid();
         }
         __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -107,8 +94,8 @@ namespace {
             for (std::size_t index = 0; index < after.buttons.size(); ++index) {
                 if (before.buttons[index] == after.buttons[index]) continue;
                 const auto element = Field<void*>(buttons, 0x20 + index * sizeof(void*));
-                Field<unsigned char>(element, ButtonValue) = after.buttons[index] ? 1 : 0;
-                Field<double>(element, ButtonTime) = time;
+                Field<unsigned char>(element, g_Layout->buttonValue) = after.buttons[index] ? 1 : 0;
+                Field<double>(element, g_Layout->buttonTime) = time;
             }
             for (std::size_t index = 4; index < after.axes.size(); ++index) {
                 if (before.axes[index] == after.axes[index]) continue;
@@ -119,8 +106,8 @@ namespace {
             if (before.hat != after.hat) {
                 const auto hats = Field<void*>(driver, g_Layout->hats);
                 const auto element = Field<void*>(hats, 0x20);
-                Field<int>(element, g_Layout->hatValue) = after.hat;
-                Field<double>(element, g_Layout->hatTime) = time;
+                Field<int>(element, HatValue) = after.hat;
+                Field<double>(element, HatTime) = time;
             }
             return true;
         }
@@ -135,11 +122,11 @@ namespace {
                 const auto buttonArray = Field<void*>(driver, g_Layout->buttons);
                 const auto axisArray = Field<void*>(driver, g_Layout->axes);
                 const auto hatArray = Field<void*>(driver, g_Layout->hats);
-                const auto report = Field<void*>(driver, g_Layout->report);
+                const auto report = Field<void*>(driver, Report);
                 if (buttonArray) buttons = Field<std::size_t>(buttonArray, 0x18);
                 if (axisArray) axes = Field<std::size_t>(axisArray, 0x18);
                 if (hatArray) hats = Field<std::size_t>(hatArray, 0x18);
-                if (report) reportLength = Field<int>(report, 0x14);
+                if (report) reportLength = Field<int>(report, g_Layout->bufferLength);
             }
         }
         __except (EXCEPTION_EXECUTE_HANDLER) { reportLength = -1; }
@@ -198,33 +185,42 @@ namespace {
     }
     bool CheckBody(const unsigned char* parser, const unsigned char* dispose, const DriverLayout& layout) {
         __try {
-            if (parser[0x124] != 0xE8 || dispose[0xAA] != 0xE8) return false;
-            const auto buttons = parser + 0x129 + *reinterpret_cast<const int*>(parser + 0x125);
-            const auto transport = dispose + 0xAF + *reinterpret_cast<const int*>(dispose + 0xAB);
-            const unsigned char arrayRead[] = {0x49, 0x8B, 0x46, static_cast<unsigned char>(layout.buttons)};
-            const unsigned char axesRead[] = {0x49, 0x8B, 0x5F, static_cast<unsigned char>(layout.axes)};
-            const unsigned char hatsRead[] = {0x49, 0x8B, 0x5F, static_cast<unsigned char>(layout.hats)};
-            const unsigned char valueWrite[] = {0x88, 0x56, 0x20, 0xF2, 0x0F, 0x11, 0x76, 0x28};
-            const unsigned char disposed[] = {0x80, 0x79, 0x50, 0x00};
-            const unsigned char reportRead[] = {0x48, 0x8B, 0xBE};
-            DWORD64 base = 0;
-            const auto parseFunction = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(parser), &base, nullptr);
-            if (!parseFunction || base + parseFunction->BeginAddress != reinterpret_cast<DWORD64>(parser)) return false;
-            const auto buttonFunction = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(buttons), &base, nullptr);
-            if (!buttonFunction || base + buttonFunction->BeginAddress != reinterpret_cast<DWORD64>(buttons)) return false;
-            const auto disposeFunction = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(dispose), &base, nullptr);
-            return disposeFunction && base + disposeFunction->BeginAddress == reinterpret_cast<DWORD64>(dispose) &&
-                *reinterpret_cast<const unsigned*>(parser + 0x32) == layout.report &&
-                !std::memcmp(dispose + 0x246, reportRead, sizeof(reportRead)) &&
-                *reinterpret_cast<const unsigned*>(dispose + 0x249) == layout.report &&
-                transport[0x17] == 0x80 && transport[0x18] == 0xBE &&
-                *reinterpret_cast<const unsigned*>(transport + 0x19) == layout.bluetooth &&
-                transport[0x1D] == 0 && transport[0x5C] == 0xC6 && transport[0x5D] == 0 && transport[0x5E] == 0x31 &&
-                !std::memcmp(parser + 0x129, axesRead, sizeof(axesRead)) &&
-                !std::memcmp(parser + 0x191, hatsRead, sizeof(hatsRead)) &&
-                !std::memcmp(buttons + 0x47, arrayRead, sizeof(arrayRead)) &&
-                !std::memcmp(buttons + 0x7D, valueWrite, sizeof(valueWrite)) &&
-                !std::memcmp(dispose + 0x15, disposed, sizeof(disposed));
+            const auto image = reinterpret_cast<const unsigned char*>(GetModuleHandleW(nullptr));
+            const auto isEntry = [](const unsigned char* code) {
+                DWORD64 base = 0;
+                const auto fn = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(code), &base, nullptr);
+                return fn && base + fn->BeginAddress == reinterpret_cast<DWORD64>(code);
+            };
+            if (!isEntry(parser) || !isEntry(dispose) || parser[0xB4] != 0xE8 || parser[0x136] != 0xE8)
+                return false;
+            const auto buttons = parser + 0xB9 + *reinterpret_cast<const int*>(parser + 0xB5);
+            const auto buffer = parser + 0x13B + *reinterpret_cast<const int*>(parser + 0x137);
+            if (!isEntry(buffer) || !isEntry(buttons) || buttons[0x61] != 0xE8) return false;
+            const auto writeButton = buttons + 0x66 + *reinterpret_cast<const int*>(buttons + 0x62);
+            const auto axis = image + layout.axisUpdate;
+            const auto hat = image + layout.hatUpdate;
+            const auto transport = image + layout.transport;
+            if (!isEntry(axis) || !isEntry(hat) || !isEntry(transport)) return false;
+            // The parser now shares a loop for five element arrays. Validate the
+            // first two loads (axes and hats), the buffer and each write layout.
+            return !std::memcmp(parser + 0x4D, "\x48\x8B\x8E\xA8\0\0\0", 7) &&
+                !std::memcmp(dispose + 0x32, "\x48\x8B\x8E\xA8\0\0\0", 7) &&
+                !std::memcmp(dispose + 6, "\x80\x79\x50\0", 4) &&
+                !std::memcmp(buffer + 0x13, "\x39\x51", 2) && buffer[0x15] == layout.bufferLength &&
+                !std::memcmp(buffer + 0x18, "\x48\x8B\x49", 3) && buffer[0x1B] == layout.bufferData &&
+                !std::memcmp(parser + 0xB9, "\x48\x8B\x56", 3) && parser[0xBC] == layout.axes &&
+                !std::memcmp(parser + 0xCD, "\x48\x8B\x56", 3) && parser[0xD0] == layout.hats &&
+                !std::memcmp(buttons + 0x2F, "\x48\x8B\x46", 3) && buttons[0x32] == layout.buttons &&
+                !std::memcmp(writeButton, "\x88\x51", 2) && writeButton[2] == layout.buttonValue &&
+                !std::memcmp(writeButton + 3, "\xF2\x0F\x11\x51", 4) && writeButton[7] == layout.buttonTime &&
+                !std::memcmp(axis + 0x2C, "\xF2\x0F\x11\x76\x28", 5) &&
+                !std::memcmp(axis + 0x74, "\x89\x5E", 2) && axis[0x76] == layout.axisValue &&
+                !std::memcmp(hat + 0x2C, "\xF2\x0F\x11\x76\x30", 5) &&
+                !std::memcmp(hat + 0x47, "\x89\x5E\x38", 3) &&
+                !std::memcmp(transport + 0x16, "\x80\xBE", 2) &&
+                *reinterpret_cast<const unsigned*>(transport + 0x18) == layout.bluetooth &&
+                transport[0x1C] == 1 &&
+                !std::memcmp(transport + layout.bluetoothReportOffset, "\x41\xB0\x31\xE8", 4);
         }
         __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
@@ -239,7 +235,7 @@ void DualSenseBackend::Prepare(Resolver resolve, const GameBuild::Profile& build
     const bool overseas = build.region == GameBuild::Region::OS;
     const auto& layout = overseas ? OsLayout : CnLayout;
     g_ParseEntry = resolve(ParseSignature);
-    g_DisposeEntry = resolve(overseas ? OsDisposeSignature : DisposeSignature);
+    g_DisposeEntry = resolve(DisposeSignature);
     if (!g_ParseEntry || !g_DisposeEntry || !CheckBody(static_cast<const unsigned char*>(g_ParseEntry),
         static_cast<const unsigned char*>(g_DisposeEntry), layout)) {
         g_ParseEntry = nullptr; g_DisposeEntry = nullptr;

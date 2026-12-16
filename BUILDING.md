@@ -6,7 +6,7 @@
 - PowerShell 7（`pwsh.exe`）；构建与打包脚本不再使用 Windows PowerShell 5.1。
 - 默认源码布局：手柄插件仓库与 `FufuLauncher.UnlockerIsland` 放在同一父目录。工程文件为 `GamepadCustomPlugin.vcxproj`；本机仓库目录仍为 Codex 已绑定的 `C:\Repos\XboxGamepadPlugin`，目录名称不参与构建。
 
-构建只读取主插件仓库内的 `Patterns/Patterns.h`、`MinHook/MinHook.h` 和 `MinHook/libMinHook.x64.lib`；不要求先编译主插件，也不会修改它。`.tools` 中的本地分析工具、真实游戏文件和旧部署文件均不是构建依赖。
+构建只读取主插件仓库内的 `MinHook/MinHook.h` 和 `MinHook/libMinHook.x64.lib`；不要求先编译主插件，也不会修改它。`.tools` 中的本地分析工具、真实游戏文件和旧部署文件均不是构建依赖。
 
 ## 修改文本
 
@@ -80,4 +80,4 @@ ZIP 根目录严格只包含：`GamepadCustomPlugin.dll`、`config.ini`。使用
 
 发布对应版本源码与许可证。用户安装到启动器的 `Plugins/GamepadCustomPlugin`；从旧 DLL 升级时，替换旧 `XboxGamepadPlugin.dll`，更新 `[General].Name` 与 `[General].File`，保留个人配置，避免两份插件同时加载。构建/打包入口不注入、不启动或关闭游戏，也不自动部署。
 
-GitHub 自动构建与手动发布入口、草稿处理和权限说明见 [README.md](README.md#github-actions)。发布失败留下的草稿由维护者检查处理，后续运行不会自动删除或覆盖。更新主插件构建依赖时，需明确调整工作流中的固定提交并重新验证 Patterns 与 MinHook 兼容性；无需获取或分发游戏文件。
+GitHub 自动构建与手动发布入口、草稿处理和权限说明见 [README.md](README.md#github-actions)。发布失败留下的草稿由维护者检查处理，后续运行不会自动删除或覆盖。更新主插件构建依赖时，需明确调整工作流中的固定提交并重新验证 MinHook 兼容性；无需获取或分发游戏文件。
